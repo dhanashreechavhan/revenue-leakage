@@ -19,8 +19,14 @@ UPGRADE_PROB = 0.015
 DOWNGRADE_PROB = 0.010
 CANCEL_REASONS = ["too expensive", "missing features", "switched competitor", "no longer needed"]
 
+# Planted pattern 1: poor onboarding cohort
 POOR_ONBOARDING_MONTH = (2025, 3)
 POOR_ONBOARDING_MULTIPLIER = 4
+
+# Planted pattern 6: silent downgrades
+SILENT_DOWNGRADE_SEGMENT = "SMB"
+SILENT_DOWNGRADE_START = date(2025, 6, 1)
+SILENT_DOWNGRADE_PROB = 0.06
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "revenue_leakage.duckdb"
@@ -74,6 +80,10 @@ def build_subscriptions(customers):
             if poor_cohort and month_no <= 3:
                 churn_p *= POOR_ONBOARDING_MULTIPLIER
 
+            downgrade_p = DOWNGRADE_PROB
+            if cust.segment == SILENT_DOWNGRADE_SEGMENT and next_check >= SILENT_DOWNGRADE_START:
+                downgrade_p = SILENT_DOWNGRADE_PROB
+
             roll = random.random()
 
             if roll < churn_p:
@@ -85,7 +95,7 @@ def build_subscriptions(customers):
                     add_row(cust.customer_id, plan_id, "changed", period_start, next_check, None)
                     plan_id += 1
                     period_start = next_check
-            elif roll < churn_p + UPGRADE_PROB + DOWNGRADE_PROB:
+            elif roll < churn_p + UPGRADE_PROB + downgrade_p:
                 if plan_id > 1:
                     add_row(cust.customer_id, plan_id, "changed", period_start, next_check, None)
                     plan_id -= 1
@@ -107,21 +117,7 @@ def main():
     con.execute("INSERT INTO subscriptions SELECT * FROM subs_df")
 
     print("subscription rows:", con.execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0])
-    print(
-        con.execute(
-            "SELECT status, COUNT(*) AS rows_count FROM subscriptions GROUP BY status"
-        ).fetchdf()
-    )
-    print(
-        con.execute(
-            """
-            SELECT COUNT(*) AS active_customers, SUM(p.monthly_price) AS mrr
-            FROM subscriptions s
-            JOIN plans p ON s.plan_id = p.plan_id
-            WHERE s.status = 'active'
-            """
-        ).fetchdf()
-    )
+    print(con.execute("SELECT status, COUNT(*) AS rows_count FROM subscriptions GROUP BY status").fetchdf())
     con.close()
 
 

@@ -23,7 +23,8 @@ def main():
                   "payments", "usage_events", "support_tickets"]:
         n = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         total += n
-        print(f"{table:16s} {n:>10,}")
+        flag = "   <-- FAIL: table is empty!" if n == 0 else ""
+        print(f"{table:16s} {n:>10,}{flag}")
     print(f"{'TOTAL':16s} {total:>10,}")
 
     print("\n=== INTEGRITY CHECKS (a planted mess is allowed, a broken generator is not) ===")
